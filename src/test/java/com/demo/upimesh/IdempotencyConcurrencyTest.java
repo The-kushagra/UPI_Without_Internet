@@ -1,5 +1,8 @@
 package com.demo.upimesh;
 
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import com.demo.upimesh.crypto.HybridCryptoService;
 import com.demo.upimesh.crypto.ServerKeyHolder;
 import com.demo.upimesh.model.MeshPacket;
@@ -12,6 +15,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import com.demo.upimesh.model.TransactionRepository;
 
 import java.math.BigDecimal;
 import java.util.concurrent.*;
@@ -23,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * The killer test: simulates the "three bridges deliver at the same instant"
  * scenario the user explicitly cared about.
  */
-@SpringBootTest
+@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 class IdempotencyConcurrencyTest {
 
     @Autowired private DemoService demoService;
@@ -32,6 +36,9 @@ class IdempotencyConcurrencyTest {
     @Autowired private AccountRepository accounts;
     @Autowired private HybridCryptoService crypto;
     @Autowired private ServerKeyHolder serverKey;
+    @Autowired private TestRestTemplate restTemplate;
+    @LocalServerPort private int port;
+    @Autowired private TransactionRepository transactionRepository;
 
     @BeforeEach
     void clear() {
@@ -108,4 +115,36 @@ class IdempotencyConcurrencyTest {
         assertEquals(0, original.getAmount().compareTo(decrypted.getAmount()));
         assertEquals(original.getNonce(), decrypted.getNonce());
     }
+
+@Test
+void transactionHistoryReturnsTransactionsForVpa() throws Exception {
+    MeshPacket packet = demoService.createPacket(
+            "alice@demo",
+            "bob@demo",
+            new BigDecimal("100.00"),
+            "1234",
+            5
+    );
+
+    BridgeIngestionService.IngestResult result =
+            bridge.ingest(packet, "bridge-test", 1);
+
+    assertEquals("SETTLED", result.outcome());
+   System.out.println("SAVED TRANSACTIONS: "
+        + transactionRepository.findTop20ByOrderByIdDesc().size());
+
+String url = "http://localhost:" + port
+        + "/api/transactions/{vpa}";
+
+var response = restTemplate.getForEntity(
+        url, String.class, "alice@demo");
+
+  
+      System.out.println("API RESPONSE: " + response.getBody());
+
+    assertEquals(200, response.getStatusCode().value());
+    assertTrue(response.getBody().contains("alice@demo"));
+    assertTrue(response.getBody().contains("100.00"));
+}
+
 }

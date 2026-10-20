@@ -173,4 +173,10 @@ public class ApiController {
     public List<Transaction> listTransactions() {
         return txRepo.findTop20ByOrderByIdDesc();
     }
+
+ @GetMapping("/transactions/{vpa}")
+public List<Transaction> getTransactionsByVpa(@PathVariable String vpa) {
+    return txRepo.findTop20BySenderVpaOrReceiverVpaOrderByIdDesc(vpa, vpa);
+}
+
 }
