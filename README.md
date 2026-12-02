@@ -298,6 +298,7 @@ src/test/java/com/demo/upimesh/
 | GET | `/api/server-key` | Server's RSA public key (base64) |
 | GET | `/api/accounts` | All accounts and balances |
 | GET | `/api/transactions` | Last 20 transactions |
+| GET | `/api/transactions/{vpa}` | Latest 20 transactions sent or received by the specified VPA |
 | GET | `/api/mesh/state` | Current state of every virtual device |
 | POST | `/api/demo/send` | Simulate sender phone — encrypt + inject packet |
 | POST | `/api/mesh/gossip` | Run one round of gossip across the mesh |
@@ -348,6 +349,7 @@ The three included tests:
 - **`encryptDecryptRoundTrip`** — sanity-check that hybrid encryption is symmetric.
 - **`tamperedCiphertextIsRejected`** — flip a byte in the ciphertext, verify that `BridgeIngestionService` returns `INVALID` instead of crashing or settling.
 - **`singlePacketDeliveredByThreeBridgesSettlesExactlyOnce`** — the headline test. Three threads, one packet, simultaneous delivery. Asserts exactly one `SETTLED`, two `DUPLICATE_DROPPED`, and that the sender's balance changed by exactly the amount once.
+- **`transactionHistoryReturnsTransactionsForVpa`** — verifies that the transaction-history API returns transactions associated with the specified VPA.
 
 ---
 

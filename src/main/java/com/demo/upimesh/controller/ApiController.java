@@ -3,6 +3,14 @@ package com.demo.upimesh.controller;
 import com.demo.upimesh.crypto.ServerKeyHolder;
 import com.demo.upimesh.model.*;
 import com.demo.upimesh.service.*;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -49,7 +57,7 @@ public class ApiController {
      * and inject it into the mesh at the given device.
      */
     @PostMapping("/demo/send")
-    public ResponseEntity<?> demoSend(@RequestBody DemoSendRequest req) throws Exception {
+    public ResponseEntity<?> demoSend(@Valid @RequestBody DemoSendRequest req) throws Exception {
         MeshPacket packet = demo.createPacket(
                 req.senderVpa, req.receiverVpa, req.amount, req.pin,
                 req.ttl == null ? 5 : req.ttl);
@@ -66,11 +74,28 @@ public class ApiController {
     }
 
     public static class DemoSendRequest {
+        @NotBlank
+        @Pattern(regexp = "(?:alice|bob|carol|dave)@demo")
         public String senderVpa;
+
+        @NotBlank
+        @Pattern(regexp = "(?:alice|bob|carol|dave)@demo")
         public String receiverVpa;
+
+        @NotNull
+        @DecimalMin("0.01")
+        @Digits(integer = 17, fraction = 2)
         public BigDecimal amount;
+
+        @NotBlank
+        @Pattern(regexp = "[0-9]{4}")
         public String pin;
+
+        @Min(0)
+        @Max(5)
         public Integer ttl;
+
+        @Pattern(regexp = "phone-(?:alice|stranger1|stranger2|stranger3|bridge)")
         public String startDevice;
     }
 
@@ -136,30 +161,6 @@ public class ApiController {
                 "uploadsAttempted", uploads.size(),
                 "results", results
         );
-    }
-
-    @PostMapping("/mesh/reset")
-    public Map<String, Object> meshReset() {
-        mesh.resetMesh();
-        idempotency.clear();
-        return Map.of("status", "mesh and idempotency cache cleared");
-    }
-
-    // -------------------------------------------------------------- bridge
-
-    /**
-     * THE PRODUCTION ENDPOINT.
-     * In a real deployment, the Android app's bridge logic POSTs here whenever
-     * the device has internet and is holding mesh packets.
-     */
-    @PostMapping("/bridge/ingest")
-    public ResponseEntity<?> ingest(
-            @RequestBody MeshPacket packet,
-            @RequestHeader(value = "X-Bridge-Node-Id", defaultValue = "unknown") String bridgeNodeId,
-            @RequestHeader(value = "X-Hop-Count", defaultValue = "0") int hopCount) {
-
-        BridgeIngestionService.IngestResult r = bridge.ingest(packet, bridgeNodeId, hopCount);
-        return ResponseEntity.ok(r);
     }
 
     // ------------------------------------------------------------- accounts

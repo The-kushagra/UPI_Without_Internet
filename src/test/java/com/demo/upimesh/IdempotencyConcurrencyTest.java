@@ -1,12 +1,10 @@
 package com.demo.upimesh;
 
-import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.boot.test.web.client.TestRestTemplate;
-import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import com.demo.upimesh.crypto.HybridCryptoService;
 import com.demo.upimesh.crypto.ServerKeyHolder;
 import com.demo.upimesh.model.MeshPacket;
 import com.demo.upimesh.model.PaymentInstruction;
+import com.demo.upimesh.model.TransactionRepository;
 import com.demo.upimesh.model.AccountRepository;
 import com.demo.upimesh.service.BridgeIngestionService;
 import com.demo.upimesh.service.DemoService;
@@ -15,7 +13,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import com.demo.upimesh.model.TransactionRepository;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 
 import java.math.BigDecimal;
 import java.util.concurrent.*;
@@ -30,15 +30,24 @@ import static org.junit.jupiter.api.Assertions.*;
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 class IdempotencyConcurrencyTest {
 
-    @Autowired private DemoService demoService;
-    @Autowired private BridgeIngestionService bridge;
-    @Autowired private IdempotencyService idempotency;
-    @Autowired private AccountRepository accounts;
-    @Autowired private HybridCryptoService crypto;
-    @Autowired private ServerKeyHolder serverKey;
-    @Autowired private TestRestTemplate restTemplate;
-    @LocalServerPort private int port;
-    @Autowired private TransactionRepository transactionRepository;
+    @Autowired
+    private DemoService demoService;
+    @Autowired
+    private BridgeIngestionService bridge;
+    @Autowired
+    private IdempotencyService idempotency;
+    @Autowired
+    private AccountRepository accounts;
+    @Autowired
+    private HybridCryptoService crypto;
+    @Autowired
+    private ServerKeyHolder serverKey;
+    @Autowired
+    private TestRestTemplate restTemplate;
+    @LocalServerPort
+    private int port;
+    @Autowired
+    private TransactionRepository transactionRepository;
 
     @BeforeEach
     void clear() {
@@ -67,14 +76,19 @@ class IdempotencyConcurrencyTest {
                 try {
                     start.await();
                     BridgeIngestionService.IngestResult r = bridge.ingest(packet, node, 3);
-                    if ("SETTLED".equals(r.outcome())) settled.incrementAndGet();
-                    else if ("DUPLICATE_DROPPED".equals(r.outcome())) duplicates.incrementAndGet();
-                } catch (Exception e) { throw new RuntimeException(e); }
+                    if ("SETTLED".equals(r.outcome()))
+                        settled.incrementAndGet();
+                    else if ("DUPLICATE_DROPPED".equals(r.outcome()))
+                        duplicates.incrementAndGet();
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
             });
         }
 
         start.countDown(); // release all 3 threads at once
-        for (Future<?> f : futures) f.get(5, TimeUnit.SECONDS);
+        for (Future<?> f : futures)
+            f.get(5, TimeUnit.SECONDS);
         pool.shutdown();
 
         assertEquals(1, settled.get(), "exactly one bridge should settle");
@@ -116,35 +130,32 @@ class IdempotencyConcurrencyTest {
         assertEquals(original.getNonce(), decrypted.getNonce());
     }
 
-@Test
-void transactionHistoryReturnsTransactionsForVpa() throws Exception {
-    MeshPacket packet = demoService.createPacket(
-            "alice@demo",
-            "bob@demo",
-            new BigDecimal("100.00"),
-            "1234",
-            5
-    );
+    @Test
+    void transactionHistoryReturnsTransactionsForVpa() throws Exception {
+        MeshPacket packet = demoService.createPacket(
+                "alice@demo",
+                "bob@demo",
+                new BigDecimal("100.00"),
+                "1234",
+                5);
 
-    BridgeIngestionService.IngestResult result =
-            bridge.ingest(packet, "bridge-test", 1);
+        BridgeIngestionService.IngestResult result = bridge.ingest(packet, "bridge-test", 1);
 
-    assertEquals("SETTLED", result.outcome());
-   System.out.println("SAVED TRANSACTIONS: "
-        + transactionRepository.findTop20ByOrderByIdDesc().size());
+        assertEquals("SETTLED", result.outcome());
+        // System.out.println("SAVED TRANSACTIONS: "
+        // + transactionRepository.findTop20ByOrderByIdDesc().size());
 
-String url = "http://localhost:" + port
-        + "/api/transactions/{vpa}";
+        String url = "http://localhost:" + port
+                + "/api/transactions/{vpa}";
 
-var response = restTemplate.getForEntity(
-        url, String.class, "alice@demo");
+        var response = restTemplate.getForEntity(
+                url, String.class, "alice@demo");
 
-  
-      System.out.println("API RESPONSE: " + response.getBody());
+        // System.out.println("API RESPONSE: " + response.getBody());
 
-    assertEquals(200, response.getStatusCode().value());
-    assertTrue(response.getBody().contains("alice@demo"));
-    assertTrue(response.getBody().contains("100.00"));
-}
+        assertEquals(200, response.getStatusCode().value());
+        assertTrue(response.getBody().contains("alice@demo"));
+        assertTrue(response.getBody().contains("100.00"));
+    }
 
 }

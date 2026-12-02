@@ -71,14 +71,20 @@
         }
         .balance { font-family: 'Consolas', monospace; color: #56d364; font-weight: 600; }
         .small { font-size: 12px; color: #8b949e; }
+        .demo-disclaimer {
+            margin: 0 0 16px; padding: 12px 14px; border: 1px solid #705b24;
+            border-radius: 8px; background: #211b0b; color: #f0d98a; line-height: 1.55;
+        }
     </style>
 </head>
 <body>
 <div class="container">
     <h1>📡 UPI Offline Mesh — Live Demo</h1>
-    <p class="small">
-        Send money in a basement with zero internet. Encrypted packets gossip from phone to phone
-        until one with 4G reaches the backend.
+    <p class="demo-disclaimer" role="note">
+        <strong>Simulation only:</strong> This demonstrates simulated offline UPI flows using virtual
+        devices. No real money moves, and this does not connect to Bluetooth hardware or a live UPI
+        network. The four-digit PIN is a simulation input, not real payment authorization. Demo
+        balances and transactions are shared between visitors and may change or reset.
     </p>
 
     <div class="controls">
@@ -115,7 +121,7 @@
             <span class="small">(parallel — exercises idempotency)</span>
         </div>
 
-        <div style="margin-top: 16px">
+        <div id="resetControl" style="margin-top: 16px" th:if="${resetEnabled}">
             <button class="danger" onclick="resetMesh()">🗑 Reset Mesh + Cache</button>
         </div>
     </div>
@@ -159,41 +165,89 @@ function log(msg) {
     el.textContent = '[' + new Date().toLocaleTimeString() + '] ' + msg + '\n' + el.textContent;
 }
 
+function appendCell(row, value, className = '') {
+    const cell = document.createElement('td');
+    if (className) cell.className = className;
+    cell.textContent = value == null ? '' : String(value);
+    row.appendChild(cell);
+    return cell;
+}
+
+function formatMoney(value) {
+    const amount = Number(value);
+    return Number.isFinite(amount) ? `₹${amount.toFixed(2)}` : '₹0.00';
+}
+
 async function refresh() {
     // Mesh state
     const m = await fetch('/api/mesh/state').then(r => r.json());
     const devicesDiv = document.getElementById('devices');
-    devicesDiv.innerHTML = m.devices.map(d => `
-        <div class="device ${d.hasInternet ? 'bridge' : 'offline'}">
-            <strong>${d.deviceId}</strong>
-            <span class="badge ${d.hasInternet ? 'badge-online' : 'badge-offline'}">
-                ${d.hasInternet ? '🌐 4G' : '🚫 OFFLINE'}
-            </span>
-            <span class="small">holding ${d.packetCount} packet(s)</span>
-            <div>${d.packetIds.map(id => `<span class="packet-id">${id}</span>`).join('')}</div>
-        </div>
-    `).join('');
+    devicesDiv.replaceChildren();
+    m.devices.forEach(d => {
+        const device = document.createElement('div');
+        device.className = `device ${d.hasInternet ? 'bridge' : 'offline'}`;
+
+        const name = document.createElement('strong');
+        name.textContent = d.deviceId;
+        device.appendChild(name);
+
+        const badge = document.createElement('span');
+        badge.className = `badge ${d.hasInternet ? 'badge-online' : 'badge-offline'}`;
+        badge.textContent = d.hasInternet ? '🌐 4G' : '🚫 OFFLINE';
+        device.appendChild(badge);
+
+        const count = document.createElement('span');
+        count.className = 'small';
+        count.textContent = `holding ${d.packetCount} packet(s)`;
+        device.appendChild(count);
+
+        const packetList = document.createElement('div');
+        d.packetIds.forEach(id => {
+            const packet = document.createElement('span');
+            packet.className = 'packet-id';
+            packet.textContent = id;
+            packetList.appendChild(packet);
+        });
+        device.appendChild(packetList);
+        devicesDiv.appendChild(device);
+    });
     document.getElementById('cacheInfo').textContent =
         `Idempotency cache size: ${m.idempotencyCacheSize}`;
 
     // Accounts
     const accs = await fetch('/api/accounts').then(r => r.json());
-    document.querySelector('#accounts-table tbody').innerHTML = accs.map(a => `
-        <tr><td>${a.vpa}</td><td>${a.holderName}</td>
-            <td class="balance">₹${parseFloat(a.balance).toFixed(2)}</td></tr>
-    `).join('');
+    const accountsBody = document.querySelector('#accounts-table tbody');
+    accountsBody.replaceChildren();
+    accs.forEach(a => {
+        const row = document.createElement('tr');
+        appendCell(row, a.vpa);
+        appendCell(row, a.holderName);
+        appendCell(row, formatMoney(a.balance), 'balance');
+        accountsBody.appendChild(row);
+    });
 
     // Transactions
     const txs = await fetch('/api/transactions').then(r => r.json());
-    document.querySelector('#tx-table tbody').innerHTML = txs.map(t => `
-        <tr>
-            <td>${t.id}</td><td>${t.senderVpa}</td><td>${t.receiverVpa}</td>
-            <td class="balance">₹${parseFloat(t.amount).toFixed(2)}</td>
-            <td class="status-${t.status}">${t.status}</td>
-            <td>${t.bridgeNodeId}</td><td>${t.hopCount}</td>
-            <td class="small">${new Date(t.settledAt).toLocaleTimeString()}</td>
-        </tr>
-    `).join('');
+    const transactionsBody = document.querySelector('#tx-table tbody');
+    transactionsBody.replaceChildren();
+    txs.forEach(t => {
+        const row = document.createElement('tr');
+        appendCell(row, t.id);
+        appendCell(row, t.senderVpa);
+        appendCell(row, t.receiverVpa);
+        appendCell(row, formatMoney(t.amount), 'balance');
+
+        const statusClasses = {
+            SETTLED: 'status-SETTLED',
+            REJECTED: 'status-REJECTED',
+            DUPLICATE_DROPPED: 'status-DUPLICATE_DROPPED'
+        };
+        appendCell(row, t.status, statusClasses[t.status] || 'status-INVALID');
+        appendCell(row, t.bridgeNodeId);
+        appendCell(row, t.hopCount);
+        appendCell(row, new Date(t.settledAt).toLocaleTimeString(), 'small');
+        transactionsBody.appendChild(row);
+    });
 }
 
 async function sendPacket() {

@@ -3,6 +3,8 @@ package com.demo.upimesh.model;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Size;
 
 /**
  * The over-the-wire format. This is what hops from phone to phone via Bluetooth.
@@ -20,15 +22,18 @@ import jakarta.validation.constraints.Min;
 public class MeshPacket {
 
     @NotBlank
+    @Size(max = 64)
     private String packetId; // UUID, used by intermediates for gossip dedup
 
     @Min(0)
+    @Max(5)
     private int ttl; // Hops remaining; intermediates decrement it
 
     @NotNull
     private Long createdAt; // epoch millis, when sender created the packet
 
     @NotBlank
+    @Size(max = 16 * 1024)
     private String ciphertext; // base64(RSA-encrypted AES key + AES-GCM ciphertext)
 
     public MeshPacket() {}
